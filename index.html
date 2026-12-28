@@ -34,7 +34,7 @@
     --border: rgba(255,255,255,0.08);
     --text: #F2EFE9;
     --text-rgb: 242,239,233;
-    --muted: #8C8C90;
+    --muted: #B8B8BD;
     --accent: #FF6B35;
     --accent-rgb: 255,107,53;
     --accent-hover: #ff5522;
@@ -61,17 +61,17 @@
     --border: rgba(15,23,20,0.09);
     --text: #14171A;
     --text-rgb: 20,23,26;
-    --muted: #676B6E;
-    --accent: #10B981;
-    --accent-rgb: 16,185,129;
-    --accent-hover: #0EA271;
-    --accent-soft: rgba(16,185,129,0.1);
-    --accent-border: rgba(16,185,129,0.25);
-    --accent-glow: rgba(16,185,129,0.22);
+    --muted: #383B3E;
+    --accent: #047857;
+    --accent-rgb: 4,120,87;
+    --accent-hover: #036146;
+    --accent-soft: rgba(4,120,87,0.1);
+    --accent-border: rgba(4,120,87,0.25);
+    --accent-glow: rgba(4,120,87,0.22);
     --light-cool: rgba(20,23,26,0.035);
     --light-purple: rgba(20,23,26,0.025);
     --light-white: rgba(20,23,26,0.02);
-    --graph-color: #10B981;
+    --graph-color: #047857;
 }
 
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -1390,8 +1390,8 @@
     revealEls.forEach(function(el){ revealObserver.observe(el); });
   })();
 
-  /* ===== Bandada de estorninos =====
-     Reglas: sin líder; cada ave mira solo a sus 7 vecinas más cercanas
+  /* ===== Nube de nodos (inspirada en una bandada de estorninos) =====
+     Reglas: sin líder; cada nodo mira solo a sus 7 vecinos más cercanos
      (se separa, sigue y gira con ellas). El cursor es el halcón: la alarma
      pasa de vecina en vecina y la nube se abre. Cada sección tiene su
      formación y al final la bandada baja a dormir. */
@@ -1405,7 +1405,7 @@
     var els = IDS.map(function(id){ return document.getElementById(id); });
     var hero = document.querySelector('.hero');
     var foot = document.querySelector('footer');
-    var K = 7, TAIL = 6, TAU = Math.PI * 2;
+    var K = 7, TAU = Math.PI * 2;
     var W = 0, H = 0, birds = [], colors = [], light = false;
     var raf = 0, last = 0, frame = 0, mode = 'skills', rect = null, nightStart = 0, clock = 0;
     var hawk = { x:0, y:0, seen:-1e9 };
@@ -1427,7 +1427,7 @@
         var i = birds.length;
         birds.push({ i:i, g:i % 4, x:Math.random() * W, y:H + Math.random() * H * 0.5,
           vx:Math.random() * 2 - 1, vy:-Math.random() * 2, z:0.55 + Math.random() * 0.75,
-          s:Math.random(), p:Math.random() * TAU, near:[], tail:[], al:0, rest:0, ex:0, ey:0, since:0 });
+          s:Math.random(), p:Math.random() * TAU, near:[], al:0, rest:0, ex:0, ey:0, since:0 });
       }
       birds.length = n;
     }
@@ -1445,7 +1445,7 @@
         r = 30 + u * Math.min(170, m * 0.75);
         return { x:cx + Math.cos(w) * r * 0.8 + (side ? -20 : 20), y:sy + Math.sin(w * 1.3) * r * 1.15, pull:0.0016 };
       }
-      if (mode === 'projects') {          /* las cuatro ondas, ahora hechas de aves */
+      if (mode === 'projects') {          /* las cuatro ondas, ahora hechas de nodos */
         var span = W + 200;
         var x = ((u * span + t * (b.g % 2 ? -55 : 55)) % span + span) % span - 100;
         var y = H * (b.g + 0.6) / 4.2 + Math.sin(x / W * TAU * 1.4 + t * 0.7 + b.g * 1.7) * H * 0.11;
@@ -1545,7 +1545,7 @@
         }
         var tx = goal.x - b.x, ty = goal.y - b.y;
         if (goal.wrap && (Math.abs(tx) > W * 0.6 || Math.abs(ty) > H * 0.7)) {
-          b.x = goal.x; b.y = goal.y; b.tail.length = 0; tx = ty = 0;
+          b.x = goal.x; b.y = goal.y; tx = ty = 0;
         }
         if (hoverCard) {                                                       /* rodear la tarjeta señalada */
           var hx = b.x - (hoverCard.left + hoverCard.width / 2), hy = b.y - (hoverCard.top + hoverCard.height / 2);
@@ -1576,7 +1576,6 @@
         var sp = Math.hypot(b.vx, b.vy), max = (2.6 + b.al * 3.4) * b.z;
         if (sp > max) { b.vx *= max / sp; b.vy *= max / sp; }
         b.x += b.vx * dt; b.y += b.vy * dt;
-        if (frame % 2 === 0) { b.tail.push(b.x, b.y); if (b.tail.length > TAIL * 2) b.tail.splice(0, 2); }
       });
     }
 
@@ -1589,54 +1588,40 @@
       ctx.clearRect(0, 0, W, H);
       var edge = hero ? hero.getBoundingClientRect().bottom : 0;  /* el inicio queda intacto */
       var m = margin(), wide = W >= 1180;
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       birds.forEach(function(b){
         var fade = Math.max(0, Math.min(1, (b.y - edge) / 140));
         if (!fade) return;
         var inText = b.x > m && b.x < W - m;
         var alpha = fade * (light ? 0.88 : 0.82) * (0.45 + b.z * 0.4) * (inText ? 0.55 : 1) * (wide ? 1 : 0.7);
         alpha = Math.min(1, alpha + b.al * 0.4);
-        var col = colorOf(b), sp = Math.hypot(b.vx, b.vy);
+        var col = colorOf(b);
         ctx.strokeStyle = col; ctx.fillStyle = col;
 
-        /* conexiones con las vecinas: herencia del grafo inicial */
-        var reach = mode === 'education' ? 85 : 36;
-        ctx.globalAlpha = alpha * (mode === 'education' ? 0.34 : 0.18);
-        ctx.lineWidth = 0.7;
+        /* conexiones entre nodos vecinos, como en el grafo del inicio */
+        var reach = mode === 'education' ? 85 : 62;
+        ctx.globalAlpha = alpha * (0.3 + b.al * 0.4);
+        ctx.lineWidth = b.s > 0.9 ? 1 : 0.6;
         ctx.beginPath();
-        for (var k = 0; k < 2 && k < b.near.length; k++) {
+        for (var k = 0; k < 3 && k < b.near.length; k++) {
           var o = b.near[k];
           if (Math.abs(o.x - b.x) < reach && Math.abs(o.y - b.y) < reach) { ctx.moveTo(b.x, b.y); ctx.lineTo(o.x, o.y); }
         }
         ctx.stroke();
 
-        /* estela: lo que queda de las ondas */
-        if (sp > 0.35 && b.tail.length > 3) {
-          ctx.globalAlpha = alpha * 0.5; ctx.lineWidth = 1.4 * b.z;
-          ctx.beginPath(); ctx.moveTo(b.tail[0], b.tail[1]);
-          for (var q = 2; q < b.tail.length; q += 2) ctx.lineTo(b.tail[q], b.tail[q + 1]);
-          ctx.lineTo(b.x, b.y); ctx.stroke();
-        }
-
-        /* cuerpo y alas (plegadas al dormir) */
+        /* nodo con halo: tres tamaños, igual que el grafo */
+        var radius = (b.s > 0.9 ? 3.8 : (b.s > 0.65 ? 2.7 : 1.7)) * (0.7 + b.z * 0.3) + b.al;
+        ctx.globalAlpha = alpha * 0.16;
+        ctx.beginPath(); ctx.arc(b.x, b.y, radius * 2.4, 0, TAU); ctx.fill();
         ctx.globalAlpha = alpha;
-        ctx.beginPath(); ctx.arc(b.x, b.y, 1.9 * b.z + b.al, 0, TAU); ctx.fill();
-        if (sp > 0.35) {
-          var ux = b.vx / sp, uy = b.vy / sp, flap = 2.2 + Math.sin(clock * 11 + b.p) * 1.4, L = 5.6 * b.z;
-          ctx.lineWidth = 1.35 * b.z;
-          ctx.beginPath();
-          ctx.moveTo(b.x - ux * L - uy * flap * b.z, b.y - uy * L + ux * flap * b.z);
-          ctx.lineTo(b.x, b.y);
-          ctx.lineTo(b.x - ux * L + uy * flap * b.z, b.y - uy * L - ux * flap * b.z);
-          ctx.stroke();
-        }
+        ctx.beginPath(); ctx.arc(b.x, b.y, radius, 0, TAU); ctx.fill();
       });
       ctx.globalAlpha = 1;
     }
 
     function still() {                      /* movimiento reducido: imagen fija */
       detectMode();
-      birds.forEach(function(b){ var g = target(b, 0); b.x = g.x; b.y = g.y; b.vx = b.vy = b.al = 0; b.tail.length = 0; });
+      birds.forEach(function(b){ var g = target(b, 0); b.x = g.x; b.y = g.y; b.vx = b.vy = b.al = 0; });
       findNeighbors(); draw();
     }
 
