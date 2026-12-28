@@ -1417,12 +1417,12 @@
     var off = window.matchMedia('(max-width:1180px), (orientation:landscape) and (max-height:600px)');
     var IDS = ['skills','projects','experience','languages','education','contact'];
     var els = IDS.map(function(id){ return document.getElementById(id); });
-    var hero = document.querySelector('.hero');
     var foot = document.querySelector('footer');
     var K = 7, TAU = Math.PI * 2;
     var W = 0, H = 0, birds = [], colors = [], light = false;
     var raf = 0, last = 0, frame = 0, mode = 'skills', rect = null, nightStart = 0, clock = 0;
     var hawk = { x:0, y:0, seen:-1e9 };
+    var split = 1;                          /* 0 = grafo del inicio, 1 = forma de la sección */
     var hoverCard = null, skillColor = '', next = '', nextSince = 0;
     var lastScroll = window.scrollY, TRIP = 200, age = 1e9, since = 0;   /* viaje de unos 3,3 s */
 
@@ -1526,6 +1526,74 @@
       b.lift = lift;
       b.px = b.x + dx * lift * 0.22 - (eye.x - W / 2) * depth * 0.035 * eye.k;
       b.py = b.y + dy * lift * 0.22 - (eye.y - H / 2) * depth * 0.035 * eye.k - lift * 10;
+    }
+
+    function splitGoal() {                  /* cuánto se ha bajado hacia Skills */
+      var start = H * 0.08, end = Math.max(start + 1, els[0].offsetTop - H * 0.15);
+      return Math.max(0, Math.min(1, (window.scrollY - start) / (end - start)));
+    }
+
+    function smooth(k) { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); }
+
+    function curve(a, c, b, t) { var u = 1 - t; return u * u * a + 2 * u * t * c + t * t * b; }
+
+    /* El grafo original baja entero por la derecha y, al llegar a la franja
+       vacía entre el inicio y Skills, se ramifica. Las ramas de la izquierda
+       cruzan por esa franja para no pasar sobre el texto. */
+    function fromHero() {
+      var box = document.querySelector('.hero-graph'), svg = document.getElementById('heroGraphSvg');
+      box.style.opacity = 0.9 * (1 - smooth(split / 0.06));
+      if (split > 0.999) return;
+      var src = document.querySelectorAll('#hgNodes circle'), M = svg.getScreenCTM();
+      if (!src.length || !M) return;
+      var hold = window.scrollY * smooth(split * 5);
+      var gap = document.querySelector('.hero').getBoundingClientRect().bottom;   /* centro de la franja */
+      var m = margin();
+      birds.forEach(function(b){
+        var c = src[Math.floor(b.i / 2) % src.length];
+        var x0 = M.e + M.a * c.getAttribute('cx'), y0 = M.f + M.d * c.getAttribute('cy') + hold;
+        var left = b.i % 2 === 0, branch = Math.floor(b.i / 2) % 4, order = (Math.floor(b.i / 8) % 16) / 16;
+        var wait = order * 0.3 + branch * 0.025;            /* salen en fila, rama por rama */
+        var k = Math.max(0, Math.min(1, (split - wait) / (1 - wait)));
+        var x1 = b.px, y1 = b.py, lane = gap + [-48, -16, 18, 50][branch] + (b.s - 0.5) * 18;
+        var x, y, t;
+        if (!left) {                                         /* rama corta: baja por la derecha */
+          t = smooth(k);
+          x = curve(x0, Math.min(W - 12, Math.max(x0, x1) + (branch - 1) * 34), x1, t);
+          y = curve(y0, lane, y1, t);
+        } else {
+          var turn = Math.max(x0 - 60 - branch * 45, W * 0.62), foot = m * (0.55 + branch * 0.16);
+          if (k < 0.3) {                                     /* tronco: baja hasta la franja */
+            t = smooth(k / 0.3);
+            x = curve(x0, x0, turn, t); y = curve(y0, lane, lane, t);
+          } else if (k < 0.72) {                             /* rama: cruza por la franja */
+            t = (k - 0.3) / 0.42;
+            x = turn + (foot - turn) * t;
+            y = lane + Math.sin(t * Math.PI * (2 + branch * 0.5)) * 13;
+          } else {                                           /* punta: baja a su lugar */
+            t = smooth((k - 0.72) / 0.28);
+            x = curve(foot, x1, x1, t); y = curve(lane, lane, y1, t);
+          }
+        }
+        b.px = x; b.py = y;
+      });
+    }
+
+    /* hilos que unen los nodos de una misma rama mientras se extiende */
+    function drawBranches(color) {
+      var alpha = Math.sin(Math.PI * split) * (light ? 0.55 : 0.45);
+      if (alpha < 0.02) return;
+      ctx.strokeStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = 1;
+      for (var h = 0; h < 8; h++) {                          /* 4 ramas por lado */
+        var last = null;
+        ctx.beginPath();
+        for (var i = h; i < birds.length; i += 8) {
+          var b = birds[i];
+          if (last && Math.hypot(b.px - last.px, b.py - last.py) < 190) { ctx.moveTo(last.px, last.py); ctx.lineTo(b.px, b.py); }
+          last = b;
+        }
+        ctx.stroke();
+      }
     }
 
     function detectMode() {
@@ -1635,6 +1703,7 @@
     }
 
     function colorOf(b) {                   /* el color también cambia poco a poco */
+      if (!skillColor) { var on = document.querySelector('.skills-tab.active'); if (on) skillColor = on.style.getPropertyValue('--tab-color').trim(); }
       var want = rgb(mode === 'skills' && skillColor ? skillColor : colors[b.g]);
       if (!b.rgb || reduce.matches) b.rgb = want.slice();
       for (var i = 0; i < 3; i++) b.rgb[i] += (want[i] - b.rgb[i]) * 0.035;
@@ -1643,21 +1712,27 @@
 
     function draw() {
       ctx.clearRect(0, 0, W, H);
-      var edge = hero ? hero.getBoundingClientRect().bottom : 0;  /* el inicio queda intacto */
       var m = margin(), wide = W >= 1180;
       ctx.lineCap = 'round';
       birds.forEach(project);
+      fromHero();
+      var appear = smooth(split / 0.06), turned = smooth(split);
+      var accent = rgb(getComputedStyle(document.documentElement).getPropertyValue('--graph-color').trim());
+      if (split < 1) drawBranches('rgb(' + accent.join(',') + ')');
       birds.slice().sort(function(a, b){ return (a.z + a.lift) - (b.z + b.lift); }).forEach(function(b){
         var rim = 1;
         if (mode === 'projects') rim = Math.max(0, Math.min(1, b.x / 90, (W - b.x) / 90));
         if (mode === 'experience') rim = Math.max(0, Math.min(1, b.y / 110, (H - b.y) / 110));
         b.rim = reduce.matches || b.rim === undefined ? rim : b.rim + (rim - b.rim) * 0.06;
-        var fade = Math.max(0, Math.min(1, (b.y - edge) / 140)) * b.rim;
+        var fade = b.rim * appear;
         if (!fade) return;
         var inText = b.x > m && b.x < W - m;
         var alpha = fade * (light ? 0.88 : 0.82) * (0.45 + b.z * 0.4) * (inText ? 0.55 : 1) * (wide ? 1 : 0.7);
         alpha = Math.min(1, alpha * (1 + b.lift * 0.7));
         var col = colorOf(b);
+        if (turned < 1) {                   /* del color del grafo al de la sección */
+          col = 'rgb(' + accent.map(function(v, i){ return Math.round(v + (b.rgb[i] - v) * turned); }).join(',') + ')';
+        }
         ctx.strokeStyle = col; ctx.fillStyle = col;
 
         /* conexiones entre nodos vecinos, como en el grafo del inicio */
@@ -1667,7 +1742,7 @@
         ctx.beginPath();
         for (var k = 0; k < 3 && k < b.near.length; k++) {
           var o = b.near[k];
-          if (Math.abs(o.x - b.x) < reach && Math.abs(o.y - b.y) < reach) { ctx.moveTo(b.px, b.py); ctx.lineTo(o.px, o.py); }
+          if (Math.abs(o.px - b.px) < reach && Math.abs(o.py - b.py) < reach) { ctx.moveTo(b.px, b.py); ctx.lineTo(o.px, o.py); }
         }
         ctx.stroke();
 
@@ -1685,6 +1760,7 @@
 
     function still() {                      /* movimiento reducido: imagen fija */
       detectMode(); mode = next; clock = 0; since = 0;
+      split = splitGoal() < 0.5 ? 0 : 1;
       place(); draw();
     }
 
@@ -1692,16 +1768,18 @@
       raf = requestAnimationFrame(loop);
       var dt = Math.min(2.5, Math.max(0.2, (now - last) / 16.67));
       last = now; frame++; clock += dt / 60;
-      if (hero && hero.getBoundingClientRect().bottom >= H) { ctx.clearRect(0, 0, W, H); return; }
+      var goal = splitGoal();
+      split += (goal - split) * (1 - Math.pow(0.94, dt));   /* sigue el scroll sin tirones */
+      if (Math.abs(goal - split) < 0.001) split = goal;
       detectMode(); follow(dt); transition(dt); update(now, dt); draw();
     }
 
     function start() {
       cancelAnimationFrame(raf); raf = 0;
-      if (off.matches) return;
+      if (off.matches) { var g = document.querySelector('.hero-graph'); if (g) g.style.opacity = ''; return; }
       readColors(); resize();
       if (reduce.matches) { still(); return; }
-      detectMode(); mode = next; age = 1e9; since = clock; place();   /* arrancan ya en su sitio */
+      detectMode(); mode = next; age = 1e9; since = clock; split = splitGoal(); place();   /* arrancan ya en su sitio */
       last = performance.now();
       raf = requestAnimationFrame(loop);
     }
